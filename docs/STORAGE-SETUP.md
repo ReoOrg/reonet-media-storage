@@ -5,7 +5,7 @@ A step-by-step guide for the account owner. It covers the two storage homes ReoN
 | Data | Home now | Permanent home | Why |
 |---|---|---|---|
 | Curated media (this repo: map photos, social demo photos, profile preset SVGs; about 2.6 MB) | jsDelivr from this public GitHub repo (`@main`), with `fastly.jsdelivr.net` as the same-network fallback | **Cloudflare R2** behind `media.<domain>`, filled from this repo by a GitHub Action; **Cloudflare Pages** on this repo is the independent fallback until then | Free at every scale we planned (10 GB free, no egress fees), no jsDelivr 50 MB package limit or acceptable-use risk, removals under our control |
-| User uploads (avatars, covers, post photos, message attachments, files) | Supabase Storage bucket `media` (public-read, avatars and covers only) | **Supabase Storage** in the production project (Canada, `ca-central-1`): private buckets, signed upload and download URLs | Same vendor, data-processing agreement and region as the database that already holds this data; signed uploads go straight to storage, past Vercel's 4.5 MB body limit |
+| User uploads (profile photos, post photos, message attachments, files) | Supabase Storage: the private buckets `incoming` (quarantine) and `media-private` (checked files), read through signed URLs; the old public bucket `media` receives no new uploads | **Supabase Storage** in the production project (Canada, `ca-central-1`): private buckets, signed upload and download URLs | Same vendor, data-processing agreement and region as the database that already holds this data; signed uploads go straight to storage, past Vercel's 4.5 MB body limit |
 
 Every key goes into an env file or a secret store (section 5). **Never paste a key, token or password into a chat, an issue, a commit or a screenshot.** If one leaks, revoke it first (section 7), then make a new one.
 
@@ -231,9 +231,9 @@ The backend release step creates the private buckets after its database backup; 
 
 | Bucket | Public | File size limit | Allowed MIME types | Holds |
 |---|---|---|---|---|
-| `incoming` | **off** (private) | 8 MiB in 1.0 (25 MiB once the files worker runs) | `image/jpeg, image/png, image/webp, image/gif, image/heic, image/heif` | Raw uploads, short-lived; the backend sanitizes each one and deletes it |
-| `media-private` | **off** (private) | 25 MiB | leave empty (the backend checks types itself) | Sanitized photos and attachments of posts, stories and messages |
-| `media` (exists) | on (public-read) | leave as it is (the backend caps these uploads at 5 MB) | leave as it is | Avatars and profile covers until the profile rebuild moves them; whether they stay public is the open question 5 |
+| `incoming` | **off** (private) | 8 MiB in 1.0 (25 MiB once the files worker runs) | `image/jpeg, image/png, image/apng, image/gif, image/webp, audio/mp4, audio/aac, application/pdf, text/plain, text/csv` and the three OOXML document types (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `...spreadsheetml.sheet`, `...presentationml.presentation`): the `@reoorg/types` upload allow-list | Raw uploads, short-lived; the backend checks each one (the media core for images) and deletes it; maintenance purges any older than 24 h |
+| `media-private` | **off** (private) | 25 MiB | leave empty (the backend checks types itself) | Checked photos and files: profile photos, Social post, comment and Space photos, Messages, Tasks and Notes attachments |
+| `media` (exists) | on (public-read) | leave as it is | leave as it is | Old public profile uploads only; nothing new is written there (profile photos are private stored files now), and account deletion removes a user's objects |
 
 Then:
 
@@ -244,9 +244,9 @@ Then:
 
 No key reaches the app. The flow:
 
-1. The app asks the backend for an upload slot. The backend checks the user, the size and the type, then calls `POST /storage/v1/object/upload/sign/incoming/<userId>/<uuid>` with the service-role key (`createSignedUploadUrl` in supabase-js) and returns the signed URL. It is valid for 2 hours and only for that one object path.
+1. The app asks the backend for an upload slot. The backend checks the user, the size and the type, then calls `POST /storage/v1/object/upload/sign/incoming/<userId>/<fileId>` with the service-role key (the Storage REST API; the backend does not use supabase-js) and returns the signed URL. It is valid for 2 hours and only for that one object path.
 2. The app uploads the bytes straight to that URL (`PUT` with the token; TUS resumable uploads for files over 6 MB). Nothing passes through Vercel's 4.5 MB limit.
-3. The app tells the backend the upload is done. The backend reads the object, sanitizes it (type from the magic bytes, limits, orientation, metadata strip), writes the result to `media-private/...` and deletes the `incoming/` object.
+3. The app tells the backend the upload is done. The backend reads the object with a byte limit, processes it (images through the media core: type from the magic bytes, limits, sRGB, orientation, downsizing, a fresh file without metadata; documents and voice through the content checks), writes the result to `media-private/...` and deletes the `incoming/` object.
 4. For each view the backend runs its access checks (visibility, blocks, organization membership) and returns a signed download URL from `POST /storage/v1/object/sign/media-private/<path>` (`createSignedUrl`) with `expiresIn: 300`. Objects in `media-private` are written with a cache time of at most 300 seconds.
 
 For the web app, the browser talks to `https://<project-ref>.supabase.co` directly in step 2, so that origin must be in the web Content-Security-Policy `connect-src` (the coordinator adds it in `vercel.json` with the upload lane).
@@ -264,7 +264,8 @@ For the web app, the browser talks to `https://<project-ref>.supabase.co` direct
 | `SUPABASE_URL` | backend `.env.production` (gitignored) and Vercel backend project > Settings > Environment Variables > Production | `https://<project-ref>.supabase.co` (Project Settings > API) |
 | `SUPABASE_SERVICE_ROLE_KEY` | same two places, **Sensitive** in Vercel | Project Settings > API > `service_role` (or a new secret key). Server only; never in the app, never in an `EXPO_PUBLIC_*` variable |
 | `SUPABASE_MEDIA_BUCKET` | same two places | `media` (the default) |
-| bucket names for `incoming` and `media-private` | same two places | added by the upload lane through `scripts/env-files.js`; the lane names the keys and the coordinator tells you |
+| `SUPABASE_INCOMING_BUCKET` | same two places | `incoming` |
+| `SUPABASE_PRIVATE_MEDIA_BUCKET` | same two places | `media-private` |
 
 The app (frontend) needs no Supabase key at all.
 

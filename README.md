@@ -1,36 +1,104 @@
-# ReoNet Media Storage
+# ReoNet media storage (`reonet-media-storage`)
 
-Source of truth for ReoNet scraped/curated media assets (images, posters, artwork, map photos).
-The backend (`reonet-expressjs`) neither stores nor serves media itself: scraped media is saved in the database as absolute CDN URLs (see `docs/MEDIA_STORAGE_CDN.md` in the backend repo).
+The source of truth for ReoNet's curated static media: map place photos, the demo Social photos and story photo, and
+the profile preset avatars and covers. The API (`reonet-expressjs`) neither stores nor serves these files: seeds and
+rows hold absolute CDN URLs that point into this public repo, and a CDN serves them. User content (profile photos,
+post photos, attachments) never comes here; it lives in private Supabase Storage buckets behind signed URLs (BE
+`docs/MEDIA_STORAGE_CDN.md`).
 
-Public CDN URL (jsDelivr, GitHub-backed; `fastly.jsdelivr.net` serves the same paths):
+```mermaid
+flowchart LR
+    SRC["New or changed file<br/>(processed: sRGB, orientation baked,<br/>no metadata, within its folder limit)"] --> CHECK["node scripts/check-media.mjs"]
+    CHECK -- "passes" --> PUSH["commit + push to main"]
+    PUSH --> JSD["jsDelivr<br/>cdn.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main/…"]
+    PUSH -. "planned" .-> PAGES["Cloudflare Pages<br/>independent fallback"]
+    PUSH -. "planned" .-> R2["Cloudflare R2<br/>media.&lt;domain&gt;, permanent home"]
+    JSD --> SEED["Seeds and rows store absolute URLs<br/>(BE MEDIA_CDN_BASE_URL)"]
+    SEED --> APP["ReoNet app"]
+```
 
-    https://cdn.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main/<category>/<file>
+## URLs
 
-Cloudflare Pages on this repo is the planned independent fallback, and Cloudflare R2 the permanent home: [docs/STORAGE-SETUP.md](docs/STORAGE-SETUP.md) is the setup guide.
+```text
+https://cdn.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main/<folder>/<file>
+https://fastly.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main/<folder>/<file>    same files, same network
+```
 
-Rules:
+The API builds new curated URLs from `MEDIA_CDN_BASE_URL` (BE `src/utils/media-cdn.ts`, default
+`https://cdn.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main`); a base pinned to a full commit SHA (`@<sha>`) works
+the same way, and the profile image check accepts both. Cloudflare Pages on this repo is the planned independent
+fallback and Cloudflare R2 the permanent home: [docs/STORAGE-SETUP.md](docs/STORAGE-SETUP.md) is the step-by-step setup
+guide for both and for the Supabase Storage buckets of user uploads.
 
-- Processing: optimise only. Bake the EXIF orientation into the pixels, strip all metadata (EXIF, GPS, XMP, IPTC, ICC profiles, comments), convert to sRGB (untagged pixels are sRGB), then resize with fit "inside" and without enlargement, so the aspect ratio stays the original's: never crop, pad or force a common size, because each place in the app frames its images differently. JPEG with mozjpeg at quality 85 (80 only when a file stays over its byte limit), PNG at compression level 9.
-- Size: the whole tree stays under 40 MB (jsDelivr refuses a GitHub package over 50 MB, and then uncached files of this repo fail with 403). Each image stays within its folder's limit, which is the largest place its images render at in the app (rendered size x device pixel ratio: 3 on phones, 2 on tablets and web; phone 430 x 932 dp, tablet 1366 x 1024 dp, web desktop 1920 x 1080 dp). `node scripts/check-media.mjs` enforces these limits and fails on any metadata segment or chunk (EXIF, GPS, XMP, IPTC, ICC, comments, text chunks, thumbnails), an orientation other than 1, a colour profile other than sRGB, or bytes after the image's end; run it before every push. A metadata-only fix is a lossless strip (drop the JPEG APP1-APP15 and COM segments or the PNG ancillary chunks; the pixels stay identical); re-encode only when there is no lossless path (a non-sRGB profile or an orientation to bake).
+## What is here
 
-  | Folder | Longest side | Bytes | Largest place |
-  |---|---|---|---|
-  | `maps/` | 3840 px | 2.5 MB | Maps place hero: full window width x 160 dp, cover (web desktop) |
-  | `social/` | 3776 px | 2.5 MB | Social post photo: 16:9 at full width in the full-screen post view (web desktop) |
-  | `music/` | 2276 px | 1 MB | Social story: contained in up to 640 x 1138 dp (tablet portrait) |
-  | every other folder | 1200 px | 400 KB | none yet: a new folder gets its own row when the app gets a place for it; `profile-presets/` holds only SVGs |
+| Folder | Holds | Used by |
+| --- | --- | --- |
+| `maps/` | Map place photos | One row each in `map_places.photos`; two are also Social demo photos |
+| `social/` | Photos of the demo Social posts (Unsplash photos via Lorem Picsum) | Social demo seed; author, source and license per file in [social/CREDITS.md](social/CREDITS.md) |
+| `music/` | The Social demo story photo `rainy-cafe-study-session-094e3c02ed4a.jpg` | Social demo seed |
+| `profile-presets/` | Preset avatar and cover SVGs (`avatars/`, `covers/`) | Account and profile images; generated by FE `npm run profile-presets:generate`, never edited by hand |
+| `scripts/` | `check-media.mjs`, the gate every push passes | You, before every push |
+| `docs/` | [The storage setup guide](docs/STORAGE-SETUP.md) and [the list of deleted files](docs/DELETED-2026-11-16.md) | People |
 
-- Every file has a use (code, seed or database row). A file nobody uses is deleted; the deleted files stay in git history ([docs/DELETED-2026-11-16.md](docs/DELETED-2026-11-16.md) lists the 301 files deleted on 2026-11-16 and how to restore one).
-- Never rename or move a published file: databases store its jsDelivr URL. Re-encode in place (same path and extension), then purge the changed URLs (`https://purge.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main/<path>`).
-- User-generated content (profile photos, cover images, attachments) never goes here; it needs per-user object storage.
-- Backend scrapers write here locally (sibling folder or `REONET_MEDIA_STORAGE_DIR`); commit and push to publish.
+## Add or change a file
 
-## Directory Structure
+1. **Process it (optimise only).** Bake the EXIF orientation into the pixels, strip all metadata (EXIF, GPS, XMP, IPTC,
+   ICC profiles, comments), convert to sRGB (untagged pixels are sRGB), then resize with fit "inside" and without
+   enlargement, so the aspect ratio stays the original's. JPEG with mozjpeg at quality 85 (80 only when a file stays
+   over its byte limit), PNG at compression level 9.
+2. **Check it:** `node scripts/check-media.mjs`.
+3. **Commit and push** to `main` with explicit paths. Backend scrapers write here locally (this sibling folder or
+   `REONET_MEDIA_STORAGE_DIR`); committing and pushing publishes.
+4. **Changed an existing file?** Purge its URL:
+   `https://purge.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main/<path>`.
 
-- `maps/` - Map place photos (one row each in `map_places.photos`; two are also social demo photos)
-- `music/` - The social demo story photo `rainy-cafe-study-session-094e3c02ed4a.jpg`
-- `social/` - Photos of the demo social posts (Unsplash photos via Lorem Picsum); author, source and license per file in `social/CREDITS.md`
-- `profile-presets/` - Hosted avatar and cover preset SVGs (`avatars/`, `covers/`); generated by `npm run profile-presets:generate` in the frontend repo. Do not edit by hand.
-- `scripts/` - `check-media.mjs`
-- `docs/` - Storage setup guide and the list of deleted files
+> [!WARNING]
+> Never crop, pad or force a common size: each place in the app frames its images differently. Never rename or move a
+> published file: databases store its URL. Re-encode in place (same path and extension), then purge the changed URLs.
+
+### Size limits
+
+The whole tree stays under 40 MB: jsDelivr refuses a GitHub package over 50 MB, and then uncached files of this repo
+fail with 403. Each image stays within its folder's limit, which is the largest place its images render at in the app
+(rendered size x device pixel ratio: 3 on phones, 2 on tablets and web; phone 430 x 932 dp, tablet 1366 x 1024 dp,
+web desktop 1920 x 1080 dp).
+
+| Folder | Longest side | Bytes | Largest place |
+| --- | --- | --- | --- |
+| `maps/` | 3840 px | 2.5 MB | Maps place hero: full window width x 160 dp, cover (web desktop) |
+| `social/` | 3776 px | 2.5 MB | Social post photo: 16:9 at full width in the full-screen post view (web desktop) |
+| `music/` | 2276 px | 1 MB | Social story: contained in up to 640 x 1138 dp (tablet portrait) |
+| every other folder | 1200 px | 400 KB | None yet: a new folder gets its own row when the app gets a place for it; `profile-presets/` holds only SVGs |
+
+<details>
+<summary><strong>What <code>check-media.mjs</code> refuses</strong></summary>
+
+- A tree over 40 MB, or an image over its folder's longest side or byte limit.
+- Any metadata segment or chunk: EXIF, GPS, XMP, IPTC, ICC, comments, text chunks, thumbnails.
+- An orientation other than 1, or a colour profile other than sRGB.
+- Bytes after the image's end marker.
+
+A metadata-only fix is a lossless strip (drop the JPEG APP1-APP15 and COM segments or the PNG ancillary chunks; the
+pixels stay identical). Re-encode only when there is no lossless path (a non-sRGB profile or an orientation to bake).
+
+</details>
+
+## Rules
+
+> [!IMPORTANT]
+> - **Every file has a use** (code, seed or database row). A file nobody uses is deleted; deleted files stay in git
+>   history ([docs/DELETED-2026-11-16.md](docs/DELETED-2026-11-16.md) lists a large cleanup and how to restore a file).
+> - **No user content**, ever: profile photos, covers and attachments need per-user private object storage.
+> - **No keys here.** Storage keys live only in ignored env files or GitHub secrets
+>   ([docs/STORAGE-SETUP.md](docs/STORAGE-SETUP.md) section 5).
+
+## Related docs
+
+| Where | What |
+| --- | --- |
+| [docs/STORAGE-SETUP.md](docs/STORAGE-SETUP.md) | Cloudflare Pages, Cloudflare R2 and Supabase Storage setup, where every key goes, host switching, rollback, costs, checklist |
+| BE `docs/MEDIA_STORAGE_CDN.md` | Where every kind of media lives, the user upload path through the media core, delivery and retention |
+| BE `docs/media-data.md` | The media app catalogs (News, Radio, Music and Podcasts, Movies & TV, Games), which point at the providers' own hosts |
+
+The public GitHub repository is <https://github.com/ReoJefton/reonet-media-storage> (branch `main`).
