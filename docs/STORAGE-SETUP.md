@@ -14,7 +14,7 @@ Placeholders: `<domain>` is the app's domain on Cloudflare DNS (for example `reo
 ## 1. Before you start
 
 - A password manager entry for each account, and two-factor authentication on GitHub, Cloudflare and Supabase.
-- Admin rights on the GitHub repos `ReoJefton/reonet-media-storage` (secrets, environments, Actions) and on the Vercel project of the backend.
+- Admin rights on the GitHub repos `ReoOrg/reonet-media-storage` (secrets, environments, Actions) and on the Vercel project of the backend.
 - The domain's registrar login, if the domain is not on Cloudflare DNS yet (section 3.1).
 - About 30 minutes for section 2, 60 to 90 minutes for section 3 (DNS can take longer to propagate), 30 minutes for section 4.
 
@@ -32,7 +32,7 @@ Cloudflare Pages serves this repo's `main` from Cloudflare's network, independen
 ### 2.2 Create the Pages project on this repo
 
 1. **Workers & Pages > Create > Pages > Connect to Git.**
-2. Choose GitHub and install the Cloudflare Pages GitHub app with **Only select repositories: `ReoJefton/reonet-media-storage`**. Do not grant it all repositories.
+2. Choose GitHub and install the Cloudflare Pages GitHub app with **Only select repositories: `ReoOrg/reonet-media-storage`**. Do not grant it all repositories.
 3. Select the repo and set:
    - Project name: `reonet-media` (gives `https://reonet-media.pages.dev`; if the name is taken, pick another and use it everywhere below).
    - Production branch: `main`.
@@ -146,7 +146,7 @@ The objects themselves carry `Cache-Control: public, max-age=31536000, immutable
 
 ### 3.7 GitHub environment, secrets and the sync job
 
-1. In `ReoJefton/reonet-media-storage`: **Settings > Environments > New environment** `r2`.
+1. In `ReoOrg/reonet-media-storage`: **Settings > Environments > New environment** `r2`.
    - **Deployment branches and tags:** Selected branches > `main` only.
    - Optional: **Required reviewers** = you, if you want to approve each publish.
 2. In environment `r2` add:
@@ -286,7 +286,7 @@ Rules: env files are created and named through `scripts/env-files.js` in each re
 
 **Today (release 1.0):**
 
-- The backend builds new curated-media URLs from `MEDIA_CDN_BASE_URL` (`src/utils/media-cdn.ts`; default `https://cdn.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main`). Seeds store absolute URLs (map place photos, preset avatars, covers, course thumbnails, community covers, website documents).
+- The backend builds new curated-media URLs from `MEDIA_CDN_BASE_URL` (`src/utils/media-cdn.ts`; default `https://cdn.jsdelivr.net/gh/ReoOrg/reonet-media-storage@main`). Seeds store absolute URLs (map place photos, preset avatars, covers, course thumbnails, community covers, website documents).
 - The app's preset picker builds its URLs from `PROFILE_PRESET_CDN_BASE` (`constants/profilePresets.ts`).
 - So a host switch today means: set `MEDIA_CDN_BASE_URL` (for R2: `https://media.<domain>/<sha>`), change the app constant, add the host to the web CSP `connect-src`, then reseed `reonet_dev` (`demo:seed`) so the stored URLs follow. Production rows that already hold jsDelivr URLs keep them until the next allowed production reset, and jsDelivr keeps serving them while this repo is public.
 
@@ -294,7 +294,7 @@ Rules: env files are created and named through `scripts/env-files.js` in each re
 
 - Rows store `media://curated/<path>` references instead of URLs; the shared resolver in `@reoorg/types` turns a reference into an ordered list of https candidates from a host list.
 - Config, per deployment: backend `MEDIA_HOSTS` and `MEDIA_CURATED_REF` (they replace `MEDIA_CDN_BASE_URL`), app `EXPO_PUBLIC_MEDIA_HOSTS` and `EXPO_PUBLIC_MEDIA_CURATED_REF`. Each host is a template with `{ref}` and `{path}`.
-- Host order until R2 exists: `https://cdn.jsdelivr.net/gh/ReoJefton/reonet-media-storage@{ref}/{path}`, then `https://fastly.jsdelivr.net/gh/ReoJefton/reonet-media-storage@{ref}/{path}`, then `https://reonet-media.pages.dev/{path}` (once section 2 is done). After R2: `https://media.<domain>/{ref}/{path}` first, the jsDelivr hosts after it.
+- Host order until R2 exists: `https://cdn.jsdelivr.net/gh/ReoOrg/reonet-media-storage@{ref}/{path}`, then `https://fastly.jsdelivr.net/gh/ReoOrg/reonet-media-storage@{ref}/{path}`, then `https://reonet-media.pages.dev/{path}` (once section 2 is done). After R2: `https://media.<domain>/{ref}/{path}` first, the jsDelivr hosts after it.
 - The app's `Image` and `Avatar` try each candidate once on error, then show their fallback. Moving to R2 (or away from it) is a change of the host list; no row changes.
 
 ## 7. Rollback and incidents
