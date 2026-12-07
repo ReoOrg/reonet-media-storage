@@ -1,7 +1,7 @@
 # ReoNet Media Storage
 
 Source of truth for ReoNet scraped/curated media assets (images, posters, artwork, map photos).
-The backend (`reotech-expressjs`) neither stores nor serves media itself: scraped media is saved in the database as absolute CDN URLs (see `docs/MEDIA_STORAGE_CDN.md` in the backend repo).
+The backend (`reonet-expressjs`) neither stores nor serves media itself: scraped media is saved in the database as absolute CDN URLs (see `docs/MEDIA_STORAGE_CDN.md` in the backend repo).
 
 Public CDN URL (jsDelivr, GitHub-backed; `fastly.jsdelivr.net` serves the same paths):
 
