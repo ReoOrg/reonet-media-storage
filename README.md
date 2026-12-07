@@ -87,6 +87,7 @@ pixels stay identical). Re-encode only when there is no lossless path (a non-sRG
 ## Rules
 
 > [!IMPORTANT]
+>
 > - **Every file has a use** (code, seed or database row). A file nobody uses is deleted; deleted files stay in git
 >   history ([docs/DELETED-2026-11-16.md](docs/DELETED-2026-11-16.md) lists a large cleanup and how to restore a file).
 > - **No user content**, ever: profile photos, covers and attachments need per-user private object storage.
