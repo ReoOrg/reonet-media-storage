@@ -100,5 +100,6 @@ pixels stay identical). Re-encode only when there is no lossless path (a non-sRG
 | [docs/STORAGE-SETUP.md](docs/STORAGE-SETUP.md) | Cloudflare Pages, Cloudflare R2 and Supabase Storage setup, where every key goes, host switching, rollback, costs, checklist |
 | BE `docs/MEDIA_STORAGE_CDN.md` | Where every kind of media lives, the user upload path through the media core, delivery and retention |
 | BE `docs/media-data.md` | The media app catalogs (News, Radio, Music and Podcasts, Movies & TV, Games), which point at the providers' own hosts |
+| [AGENTS.md](AGENTS.md) | Rules for agents in this repo, including how the docs stay current (`CLAUDE.md` imports it) |
 
 The public GitHub repository is <https://github.com/ReoJefton/reonet-media-storage> (branch `main`).

@@ -1,0 +1,22 @@
+node_modules/
+
+# Local environment files (storage keys live only here or in GitHub secrets); only *.example templates are tracked
+.env*
+!.env*.example
+
+# Temp, logs and local tool state
+.tmp/
+.cache/
+*.log
+*.tmp
+*.partial
+.claude/settings.local.json
+.claude/scheduled_tasks.*
+.claude/worktrees/
+.claude/checkpoints/
+.idea/
+
+# Operating System Files
+.DS_Store
+Thumbs.db
+desktop.ini
