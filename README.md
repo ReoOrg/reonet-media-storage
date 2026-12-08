@@ -5,7 +5,7 @@ The backend (`reotech-expressjs`) neither stores nor serves media itself: scrape
 
 Public CDN URL (jsDelivr, GitHub-backed; `fastly.jsdelivr.net` serves the same paths):
 
-    https://cdn.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main/<category>/<file>
+    https://cdn.jsdelivr.net/gh/ReoOrg/reonet-media-storage@main/<category>/<file>
 
 Cloudflare Pages on this repo is the planned independent fallback, and Cloudflare R2 the permanent home: [docs/STORAGE-SETUP.md](docs/STORAGE-SETUP.md) is the setup guide.
 
@@ -22,7 +22,7 @@ Rules:
   | every other folder | 1200 px | 400 KB | none yet: a new folder gets its own row when the app gets a place for it; `profile-presets/` holds only SVGs |
 
 - Every file has a use (code, seed or database row). A file nobody uses is deleted; the deleted files stay in git history ([docs/DELETED-2026-11-16.md](docs/DELETED-2026-11-16.md) lists the 301 files deleted on 2026-11-16 and how to restore one).
-- Never rename or move a published file: databases store its jsDelivr URL. Re-encode in place (same path and extension), then purge the changed URLs (`https://purge.jsdelivr.net/gh/ReoJefton/reonet-media-storage@main/<path>`).
+- Never rename or move a published file: databases store its jsDelivr URL. Re-encode in place (same path and extension), then purge the changed URLs (`https://purge.jsdelivr.net/gh/ReoOrg/reonet-media-storage@main/<path>`).
 - User-generated content (profile photos, cover images, attachments) never goes here; it needs per-user object storage.
 - Backend scrapers write here locally (sibling folder or `REONET_MEDIA_STORAGE_DIR`); commit and push to publish.
 
